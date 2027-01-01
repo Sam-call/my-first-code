@@ -1,0 +1,32 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no">
+<title>भूतिया हवेली</title>
+<style>
+body{margin:0;background:#000;overflow:hidden;touch-action:none;user-select:none;color:#fff;font-family:sans-serif}
+.x{position:fixed;font-size:44px;transform:translate(-50%,-50%)}
+#w,#d,#m{position:fixed;top:0;left:0;right:0;bottom:0}
+#w{background:#3a2430}
+#t{position:fixed;top:10px;left:10px;font-size:22px}
+#m{background:#000;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:20px}
+button{font-size:22px;padding:12px 30px;background:#900;color:#fff;border:0;border-radius:8px}
+</style>
+<div id="w"></div><div id="k" class="x">🔑</div><div id="g" class="x">👻</div><div id="d"></div><div id="t"></div>
+<div id="m"><h1 id="h">भूतिया हवेली 🏚️</h1><p id="p">उंगली घुमाओ, 5 चाबी ढूँढो। भूत से बचो!</p><button onclick="start()">खेलो</button></div>
+<script>
+let px,py,gx,gy,kx,ky,n,on=false,last,beat,a;
+const $=i=>document.getElementById(i);
+function sound(f,t,type){const o=a.createOscillator(),g=a.createGain();o.type=type;o.frequency.value=f;g.gain.setValueAtTime(.4,a.currentTime);g.gain.exponentialRampToValueAtTime(.001,a.currentTime+t);o.connect(g);g.connect(a.destination);o.start();o.stop(a.currentTime+t)}
+function place(e,x,y){e.style.left=x+'px';e.style.top=y+'px'}
+function light(){$('d').style.background=`radial-gradient(circle at ${px}px ${py}px,transparent 50px,#000 130px)`}
+function newKey(){for(let i=0;i<50;i++){kx=40+Math.random()*(innerWidth-80);ky=80+Math.random()*(innerHeight-200);if(Math.hypot(kx-px,ky-py)>150)break}place($('k'),kx,ky)}
+function start(){a=a||new(window.AudioContext||window.webkitAudioContext)();a.resume();px=innerWidth/2;py=innerHeight/2;gx=0;gy=0;n=0;beat=0;on=true;$('m').style.display='none';$('t').textContent='🔑 0/5';newKey();light();last=performance.now();requestAnimationFrame(loop)}
+function move(e){if(!on)return;px=e.clientX;py=e.clientY-80;light()}
+addEventListener('pointerdown',move);addEventListener('pointermove',move);
+function loop(now){if(!on)return;const s=Math.max(0,Math.min((now-last)/1000,.05));last=now;
+const dx=px-gx,dy=py-gy,r=Math.hypot(dx,dy)||1,v=45+n*18;gx+=dx/r*v*s;gy+=dy/r*v*s;place($('g'),gx,gy);
+beat-=s;if(beat<0){sound(110,.2,'triangle');beat=Math.max(.25,r/350)}
+if(Math.hypot(kx-px,ky-py)<40){n++;sound(900,.2,'sine');$('t').textContent='🔑 '+n+'/5';if(n==5)return end(true);newKey()}
+if(r<35)return end(false);requestAnimationFrame(loop)}
+function end(win){on=false;$('h').textContent=win?'तुम बच गए! 🎉':'👹';$('h').style.fontSize=win?'32px':'180px';$('p').textContent=win?'हवेली से आज़ाद!':'भूत ने पकड़ लिया!';if(!win){sound(700,1.2,'sawtooth');sound(760,1.2,'square');if(navigator.vibrate)navigator.vibrate(600)}$('m').querySelector('button').textContent='फिर खेलो';$('m').style.display='flex'}
+</script>
