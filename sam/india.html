@@ -1,0 +1,163 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
+<title>SAM India</title>
+<style>
+*{touch-action:none;user-select:none;-webkit-user-select:none}
+body{margin:0;overflow:hidden;background:#87bfe8;font-family:sans-serif}
+canvas{position:fixed;left:0;top:0}
+#hud{position:fixed;z-index:2;left:10px;top:10px;color:#fff;background:rgba(0,0,0,.5);padding:8px;border-radius:8px}
+#joy{position:fixed;z-index:2;left:30px;bottom:30px;width:130px;height:130px;border-radius:50%;background:rgba(0,0,0,.25);border:2px solid #fff}
+#stick{position:absolute;left:37px;top:37px;width:56px;height:56px;border-radius:50%;background:#fff;pointer-events:none}
+.b{position:fixed;z-index:2;right:25px;width:75px;height:60px;font-size:20px;opacity:.75}
+</style>
+</head>
+<body>
+<div id="hud"></div>
+<div id="joy"><div id="stick"></div></div>
+<button class="b" id="fast" style="bottom:100px">तेज़</button>
+<button class="b" id="slow" style="bottom:30px">धीमा</button>
+<button class="b" id="full" style="top:10px">⛶</button>
+<script src="https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.min.js"></script>
+<script>
+const $ = id => document.getElementById(id);
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x87bfe8);
+scene.fog = new THREE.Fog(0x87bfe8, 120, 500);
+const camera = new THREE.PerspectiveCamera(70, innerWidth/innerHeight, 0.5, 1500);
+const renderer = new THREE.WebGLRenderer({antialias:true});
+renderer.setSize(innerWidth, innerHeight);
+document.body.appendChild(renderer.domElement);
+scene.add(new THREE.HemisphereLight(0xffffff, 0x556644, 2.5));
+
+const X = lon => (lon-82)*20;
+const Z = lat => -(lat-22)*20;
+
+// भारत की मोटी-मोटी सीमा
+const line = [[68.1,23.7],[71,24.7],[70,27],[71,28],[73.9,30],[74.6,31.1],[74.6,32.5],[73.6,33.2],[73.4,34.4],[72.6,36],[74,37],[76,36.8],[78,35.5],[80.3,35.5],[79,34],[78.8,32.5],[79,31],[81,30.2],[80.1,28.8],[83,27.4],[88,26.4],[88.1,27.9],[88.9,28],[88.9,26.8],[92,26.9],[91.6,27.8],[94,29],[96,29.4],[97.4,28.2],[97,27],[95,26.5],[94.5,25],[93.3,24],[93,22],[92.4,22],[91.3,23],[91.2,24],[92.2,25],[90,25.3],[89,26.4],[88.2,26],[89,25],[88.1,24.5],[89,22],[87,21.5],[85,19.5],[82.3,16.7],[80.3,15.8],[80.3,13],[79.8,10.3],[77.5,8.1],[76,10.5],[74.8,13],[73.7,15.8],[72.8,19],[72.6,21],[70.8,20.7],[69,22.3],[70.5,23]];
+
+const shape = new THREE.Shape(line.map(p=>new THREE.Vector2(X(p[0]), -Z(p[1]))));
+const land = new THREE.Mesh(new THREE.ShapeGeometry(shape),
+  new THREE.MeshLambertMaterial({color:0x5fa84a}));
+land.rotation.x = -Math.PI/2;
+scene.add(land);
+
+const sea = new THREE.Mesh(new THREE.PlaneGeometry(2000,2000),
+  new THREE.MeshLambertMaterial({color:0x2a6fb0}));
+sea.rotation.x = -Math.PI/2;
+sea.position.y = -1;
+scene.add(sea);
+
+const places = [
+['लद्दाख',77.6,34.2],['जम्मू-कश्मीर',74.8,34.1],['हिमाचल',77.2,31.1],['पंजाब',75.4,31],['चंडीगढ़',76.8,30.7],['उत्तराखंड',78.9,30.2],['हरियाणा',76.3,29.2],['दिल्ली',77.2,28.6],['राजस्थान',74,26.9],['उत्तर प्रदेश',80.9,26.8],['बिहार',85.1,25.6],['सिक्किम',88.6,27.3],['अरुणाचल',94.5,28.1],['असम',92.5,26.3],['नागालैंड',94.5,26],['मणिपुर',93.9,24.8],['मिज़ोरम',92.8,23.3],['त्रिपुरा',91.7,23.8],['मेघालय',91,25.5],['पश्चिम बंगाल',88,23],['झारखंड',85.3,23.4],['ओडिशा',84.8,20.5],['छत्तीसगढ़',82,21.3],['मध्य प्रदेश',77.8,23.3],['गुजरात',71.6,22.7],['दादरा-दमन',73,20.3],['महाराष्ट्र',75.5,19.5],['गोवा',74,15.4],['तेलंगाना',79,17.8],['आंध्र प्रदेश',79.5,15.5],['कर्नाटक',76,14.5],['तमिलनाडु',78.5,11],['केरल',76.4,10],['पुदुचेरी',79.8,11.9],['लक्षद्वीप',72.6,10.6],['अंडमान-निकोबार',92.7,11.7]];
+
+function label(text){
+  const c = document.createElement('canvas');
+  c.width = 512; c.height = 128;
+  const g = c.getContext('2d');
+  g.font = 'bold 56px sans-serif';
+  g.textAlign = 'center';
+  g.lineWidth = 8;
+  g.strokeText(text,256,80);
+  g.fillStyle = '#fff';
+  g.fillText(text,256,80);
+  const s = new THREE.Sprite(new THREE.SpriteMaterial({map:new THREE.CanvasTexture(c)}));
+  s.scale.set(24,6,1);
+  return s;
+}
+const geo = new THREE.BoxGeometry(1,1,1);
+const mats = [0xd9b38c,0xc96f5a,0xe8e0d0,0x8899aa].map(c=>new THREE.MeshLambertMaterial({color:c}));
+
+places.forEach(p=>{
+  const x = X(p[1]), z = Z(p[2]);
+  if(p[1]<73 && p[2]<12 || p[1]>92 && p[2]<14){
+    const island = new THREE.Mesh(new THREE.CylinderGeometry(8,8,1,16), land.material);
+    island.position.set(x,-0.4,z);
+    scene.add(island);
+  }
+  for(let i=0;i<25;i++){
+    const b = new THREE.Mesh(geo, mats[i%4]);
+    const h = 1 + Math.random()*4;
+    b.scale.set(1.2,h,1.2);
+    b.position.set(x+(i%5-2)*2.2, h/2, z+(Math.floor(i/5)-2)*2.2);
+    scene.add(b);
+  }
+  const s = label(p[0]);
+  s.position.set(x,11,z);
+  scene.add(s);
+});
+
+// जेट
+const jet = new THREE.Group();
+const body = new THREE.MeshLambertMaterial({color:0xcccccc});
+const red = new THREE.MeshLambertMaterial({color:0xcc2222});
+function part(g,m,x,y,z){
+  const o = new THREE.Mesh(g,m);
+  o.position.set(x,y,z);
+  jet.add(o);
+  return o;
+}
+part(new THREE.CylinderGeometry(0.5,0.5,4,12),body,0,0,0).rotation.x = Math.PI/2;
+part(new THREE.ConeGeometry(0.5,1.5,12),red,0,0,-2.75).rotation.x = -Math.PI/2;
+part(new THREE.BoxGeometry(6,0.15,1.2),body,0,0,0.3);
+part(new THREE.BoxGeometry(2.4,0.12,0.7),body,0,0,1.7);
+part(new THREE.BoxGeometry(0.12,1.2,0.8),red,0,0.7,1.7);
+jet.position.set(X(83), 25, Z(27));
+jet.rotation.order = 'YXZ';
+scene.add(jet);
+
+let mx=0, my=0, yaw=0, speed=0.3, id=null;
+const joy = $('joy'), stick = $('stick');
+function move(e){
+  const r = joy.getBoundingClientRect();
+  let x = e.clientX-r.left-65, y = e.clientY-r.top-65;
+  const d = Math.hypot(x,y);
+  if(d>45){ x = x/d*45; y = y/d*45; }
+  stick.style.transform = 'translate('+x+'px,'+y+'px)';
+  mx = x/45; my = y/45;
+}
+function stop(){ id=null; mx=my=0; stick.style.transform=''; }
+joy.onpointerdown = e=>{ id=e.pointerId; joy.setPointerCapture(id); move(e); };
+joy.onpointermove = e=>{ if(e.pointerId===id) move(e); };
+joy.onpointerup = joy.onpointercancel = stop;
+$('fast').onpointerdown = ()=> speed = Math.min(1.5, speed+0.2);
+$('slow').onpointerdown = ()=> speed = Math.max(0.1, speed-0.2);
+$('full').onclick = async ()=>{
+  try{
+    await document.documentElement.requestFullscreen();
+    await screen.orientation.lock('landscape');
+  }catch(e){}
+};
+
+const fwd = new THREE.Vector3();
+renderer.setAnimationLoop(()=>{
+  yaw -= mx*0.025;
+  jet.rotation.set(-my*0.5, yaw, -mx*0.6);
+  fwd.set(0,0,-1).applyEuler(jet.rotation);
+  const p = jet.position;
+  p.addScaledVector(fwd, speed);
+  p.x = Math.max(-400, Math.min(400, p.x));
+  p.y = Math.max(5, Math.min(120, p.y));
+  p.z = Math.max(-340, Math.min(340, p.z));
+  camera.position.set(p.x+Math.sin(yaw)*14, p.y+5, p.z+Math.cos(yaw)*14);
+  camera.lookAt(p);
+
+  let near = places[0], best = 1e9;
+  places.forEach(s=>{
+    const d = Math.hypot(X(s[1])-p.x, Z(s[2])-p.z);
+    if(d<best){ best=d; near=s; }
+  });
+  $('hud').textContent = '📍 '+near[0]+' के पास | ऊँचाई '+Math.round(p.y)+' | स्पीड '+Math.round(speed*1000);
+  renderer.render(scene, camera);
+});
+
+addEventListener('resize', ()=>{
+  camera.aspect = innerWidth/innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(innerWidth, innerHeight);
+});
+</script>
+</body>
+</html>
