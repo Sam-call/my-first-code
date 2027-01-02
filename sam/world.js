@@ -106,8 +106,19 @@ renderer.setAnimationLoop(()=>{
   renderer.render(scene, camera);
 });
 
-onresize = ()=>{
+const cv = renderer.domElement;
+cv.style.position = 'fixed';
+cv.style.left = '0';
+cv.style.top = '0';
+
+function fit(){
   camera.aspect = innerWidth/innerHeight;
   camera.updateProjectionMatrix();
   renderer.setSize(innerWidth, innerHeight);
-};
+}
+function refit(){ fit(); setTimeout(fit,300); setTimeout(fit,1000); }
+
+addEventListener('resize', refit);
+addEventListener('orientationchange', refit);
+document.addEventListener('fullscreenchange', refit);
+cv.addEventListener('webglcontextlost', ()=>setTimeout(()=>location.reload(),500));
