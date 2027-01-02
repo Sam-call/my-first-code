@@ -528,6 +528,70 @@ renderer.render = (s,c)=>{
   }
   draw(s,c);
 };
+  // ===== घास और झाड़ियाँ =====
+{
+  const rnd = (a,b)=>{ const v = Math.sin(a*127.1+b*311.7)*43758.5453; return v-Math.floor(v); };
+  const ok = (x,z)=> onLand(x,z) && Math.hypot(x-X(72.8), z-Z(26.7)) > 38 && !centers.some(c=>Math.hypot(x-c[0], z-c[1]) < 17);
+  const o = new THREE.Object3D(), tint = new THREE.Color();
+  function plant(mesh,i,x,z,size){
+    o.position.set(x, H(x,z), z);
+    o.rotation.y = rnd(x,z)*6.28;
+    o.scale.setScalar(size);
+    o.updateMatrix();
+    mesh.setMatrixAt(i, o.matrix);
+  }
+  function make(geo,count){
+    const m = new THREE.InstancedMesh(geo, lam(0xffffff), count);
+    m.frustumCulled = false;
+    scene.add(m);
+    return m;
+  }
+
+  // घास (बंदे के आस-पास)
+  const blade = new THREE.ConeGeometry(0.12,0.9,3);
+  blade.translate(0,0.45,0);
+  const grassMesh = make(blade, 4000);
+  for(let i=0;i<4000;i++) grassMesh.setColorAt(i, tint.setHSL(0.24+rnd(i,1)*0.08, 0.55, 0.28+rnd(i,2)*0.16));
+  let lastX = 1e9, lastZ = 1e9;
+  function fill(px,pz){
+    const g = 1.2, cx = Math.round(px/g), cz = Math.round(pz/g);
+    let n = 0;
+    for(let a=-34;a<=34;a++) for(let b=-34;b<=34;b++){
+      if(n >= 4000 || a*a+b*b > 1156) continue;
+      const i = cx+a, j = cz+b;
+      const x = i*g + (rnd(i,j)-0.5)*g, z = j*g + (rnd(j,i)-0.5)*g;
+      if(ok(x,z)) plant(grassMesh, n++, x, z, 0.6+rnd(i+3,j)*0.8);
+    }
+    grassMesh.count = n;
+    grassMesh.instanceMatrix.needsUpdate = true;
+  }
+
+  // झाड़ियाँ और फूल (पूरे नक्शे पर)
+  const bush = make(new THREE.IcosahedronGeometry(0.8,0), 1500);
+  const flower = make(new THREE.SphereGeometry(0.18,6,6), 2000);
+  function scatter(mesh,count,size,color){
+    for(let i=0;i<count;){
+      const x = -280+Math.random()*600, z = -310+Math.random()*600;
+      if(!ok(x,z)) continue;
+      plant(mesh, i, x, z, size*(0.6+Math.random()));
+      mesh.setColorAt(i, tint.set(color[i%color.length]));
+      i++;
+    }
+  }
+  scatter(bush, 1500, 0.9, [0x2f6b2a,0x3f7f33,0x557a2e]);
+  scatter(flower, 2000, 1, [0xffd60a,0xff5d8f,0xffffff,0xff7b00]);
+
+  const before = renderer.render;
+  renderer.render = (s,c)=>{
+    grassMesh.visible = !flying;
+    const p = man.position;
+    if(!flying && Math.hypot(p.x-lastX, p.z-lastZ) > 8){
+      lastX = p.x; lastZ = p.z;
+      fill(p.x, p.z);
+    }
+    before(s,c);
+  };
+}
 </script>
 </body>
 </html>
