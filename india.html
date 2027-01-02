@@ -479,6 +479,55 @@ addEventListener('resize', ()=>{
   camera.updateProjectionMatrix();
   renderer.setSize(innerWidth, innerHeight);
 });
+  // ===== पहाड़ी ज़मीन =====
+function H(x,z){
+  if(!onLand(x,z)) return 0;
+  let near = 1e9;
+  centers.forEach(c=> near = Math.min(near, Math.hypot(x-c[0], z-c[1])));
+  const flat = Math.max(0, Math.min(1, (near-20)/15));
+  const n = Math.sin(x*0.07)*Math.cos(z*0.06)*4 + Math.sin((x+z)*0.031)*3 + Math.sin(x*0.17-z*0.13)*1.2 + 1.5;
+  return Math.max(0, Math.min(7, n))*flat;
+}
+const geo = new THREE.PlaneGeometry(660, 660, 220, 220);
+geo.rotateX(-Math.PI/2);
+const pos = geo.attributes.position, cols = [], col = new THREE.Color();
+for(let i=0;i<pos.count;i++){
+  const x = pos.getX(i)+20, z = pos.getZ(i)-10, h = H(x,z);
+  pos.setXYZ(i, x, onLand(x,z) ? h+0.03 : -3, z);
+  const sand = Math.hypot(x-X(72.8), z-Z(26.7)) < 38;
+  col.set(sand ? 0xd9b56b : h>5 ? 0x8a7b52 : h>2.5 ? 0x4f8c3a : 0x62a64a);
+  cols.push(col.r, col.g, col.b);
+}
+geo.setAttribute('color', new THREE.Float32BufferAttribute(cols, 3));
+geo.computeVertexNormals();
+scene.add(new THREE.Mesh(geo, new THREE.MeshLambertMaterial({vertexColors:true})));
+land.visible = desert.visible = false;
+
+// पेड़ और बंदूक को ज़मीन पर बिठाओ
+spots.forEach((s,i)=>{
+  const h = H(s[0], s[1]);
+  dummy.position.set(s[0], h+1, s[1]); dummy.updateMatrix();
+  trunks.setMatrixAt(i, dummy.matrix);
+  dummy.position.y = h+3.5; dummy.updateMatrix();
+  leaves.setMatrixAt(i, dummy.matrix);
+});
+trunks.instanceMatrix.needsUpdate = leaves.instanceMatrix.needsUpdate = true;
+gun.position.y = H(gun.position.x, gun.position.z);
+
+// बंदा, monster और camera पहाड़ी पर चढ़ें
+const draw = renderer.render.bind(renderer);
+renderer.render = (s,c)=>{
+  zombies.forEach(k=> k.position.y = H(k.position.x, k.position.z));
+  bullets.forEach(b=> b.position.y = H(b.position.x, b.position.z)+1.4);
+  if(!flying){
+    const p = man.position, h = H(p.x, p.z);
+    p.y = h;
+    jet.position.y = H(jet.position.x, jet.position.z)+1;
+    c.position.y = Math.max(camUp+h, H(c.position.x, c.position.z)+1.5);
+    c.lookAt(p.x, h+2, p.z);
+  }
+  draw(s,c);
+};
 </script>
 </body>
 </html>
