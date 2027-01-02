@@ -698,6 +698,43 @@ import('https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/loaders/GLTFLoad
     };
   }, undefined, ()=> say('Model load नहीं हुआ'));
 }).catch(()=> say('Loader load नहीं हुआ'));
+  // ===== normal map =====
+{
+  function normalMap(height, power, repeat){
+    const S = 128;
+    const t = canvasTex(S,S,g=>{
+      const img = g.createImageData(S,S);
+      for(let y=0;y<S;y++) for(let x=0;x<S;x++){
+        const dx = (height((x+1)%S,y) - height((x+S-1)%S,y))*power;
+        const dy = (height(x,(y+1)%S) - height(x,(y+S-1)%S))*power;
+        const l = Math.hypot(dx,dy,1), i = (y*S+x)*4;
+        img.data[i] = (-dx/l*0.5+0.5)*255;
+        img.data[i+1] = (dy/l*0.5+0.5)*255;
+        img.data[i+2] = (1/l*0.5+0.5)*255;
+        img.data[i+3] = 255;
+      }
+      g.putImageData(img,0,0);
+    });
+    t.colorSpace = THREE.NoColorSpace;
+    t.wrapS = t.wrapT = THREE.RepeatWrapping;
+    t.repeat.set(repeat,repeat);
+    return t;
+  }
+
+  // ज़मीन: ऊबड़-खाबड़ मिट्टी
+  const k = Math.PI*2/128;
+  const soil = normalMap((x,y)=> Math.sin(x*k*5)*Math.sin(y*k*7) + Math.sin((x+y)*k*13)*0.5 + Math.sin((x*3-y)*k*8)*0.4, 1.2, 150);
+  scene.children.forEach(m=>{
+    if(m.geometry === geo){ m.material.normalMap = soil; m.material.needsUpdate = true; }
+  });
+
+  // दीवारें: ईंट
+  const brick = normalMap((x,y)=>{
+    const row = Math.floor(y/16);
+    return (y%16 < 2 || (x+row*16)%32 < 2) ? 0 : 1;
+  }, 1.5, 2);
+  wallMats.forEach(m=>{ m.normalMap = brick; m.needsUpdate = true; });
+}
 </script>
 </body>
 </html>
