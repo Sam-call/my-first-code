@@ -1,0 +1,484 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
+<title>SAM India</title>
+<style>
+*{touch-action:none;user-select:none;-webkit-user-select:none}
+body{margin:0;overflow:hidden;background:#87bfe8;font-family:sans-serif}
+canvas{position:fixed;left:0;top:0}
+#hud{position:fixed;z-index:2;left:10px;top:10px;color:#fff;background:rgba(0,0,0,.55);padding:8px 12px;border-radius:10px;white-space:pre-line;font-size:15px;pointer-events:none}
+#joy{position:fixed;z-index:2;left:25px;bottom:25px;width:130px;height:130px;border-radius:50%;background:rgba(0,0,0,.25);border:2px solid #fff}
+#stick{position:absolute;left:37px;top:37px;width:56px;height:56px;border-radius:50%;background:#fff;pointer-events:none}
+button{position:fixed;z-index:2;right:20px;width:92px;height:58px;font-size:17px;border:2px solid #fff;border-radius:16px;background:rgba(0,0,0,.5);color:#fff}
+</style>
+</head>
+<body>
+<div id="hud">लोड हो रहा है...</div>
+<div id="joy"><div id="stick"></div></div>
+<button id="act" style="bottom:25px">✈️ चढ़ो</button>
+<button id="fire" style="bottom:95px;display:none">🔫 गोली</button>
+<button id="fast" style="bottom:165px;display:none">⏫ तेज़</button>
+<button id="slow" style="bottom:95px;display:none">⏬ धीमा</button>
+<button id="full" style="top:10px">⛶</button>
+<script src="https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.min.js"></script>
+<script>
+const $ = id => document.getElementById(id);
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(70, innerWidth/innerHeight, 0.5, 1500);
+const renderer = new THREE.WebGLRenderer({antialias:true});
+renderer.setPixelRatio(Math.min(devicePixelRatio, 1.5));
+renderer.setSize(innerWidth, innerHeight);
+document.body.appendChild(renderer.domElement);
+
+function canvasTex(w,h,draw){
+  const c = document.createElement('canvas');
+  c.width = w; c.height = h;
+  draw(c.getContext('2d'));
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  return t;
+}
+const lam = (color, extra) => new THREE.MeshLambertMaterial(Object.assign({color}, extra));
+
+// आसमान और धूप
+scene.background = canvasTex(4,256,g=>{
+  const s = g.createLinearGradient(0,0,0,256);
+  s.addColorStop(0,'#2f6fd0'); s.addColorStop(1,'#cfe8ff');
+  g.fillStyle = s; g.fillRect(0,0,4,256);
+});
+scene.fog = new THREE.Fog(0xcfe8ff, 110, 480);
+scene.add(new THREE.HemisphereLight(0xdfefff, 0x55663a, 1.8));
+const sun = new THREE.DirectionalLight(0xfff0c8, 1.8);
+sun.position.set(100,200,80);
+scene.add(sun);
+
+const X = lon => (lon-82)*20;
+const Z = lat => -(lat-22)*20;
+
+// भारत की मोटी-मोटी सीमा
+const line = [[68.1,23.7],[71,24.7],[70,27],[71,28],[73.9,30],[74.6,31.1],[74.6,32.5],[73.6,33.2],[73.4,34.4],[72.6,36],[74,37],[76,36.8],[78,35.5],[80.3,35.5],[79,34],[78.8,32.5],[79,31],[81,30.2],[80.1,28.8],[83,27.4],[88,26.4],[88.1,27.9],[88.9,28],[88.9,26.8],[92,26.9],[91.6,27.8],[94,29],[96,29.4],[97.4,28.2],[97,27],[95,26.5],[94.5,25],[93.3,24],[93,22],[92.4,22],[91.3,23],[91.2,24],[92.2,25],[90,25.3],[89,26.4],[88.2,26],[89,25],[88.1,24.5],[89,22],[87,21.5],[85,19.5],[82.3,16.7],[80.3,15.8],[80.3,13],[79.8,10.3],[77.5,8.1],[76,10.5],[74.8,13],[73.7,15.8],[72.8,19],[72.6,21],[70.8,20.7],[69,22.3],[70.5,23]];
+const poly = line.map(p=>[X(p[0]), Z(p[1])]);
+
+const places = [
+['लद्दाख',77.6,34.2],['जम्मू-कश्मीर',74.8,34.1],['हिमाचल',77.2,31.6],['पंजाब',75.4,31],['चंडीगढ़',76.8,30.7],['उत्तराखंड',79.2,30.2],['हरियाणा',75.9,29.2],['दिल्ली',77.2,28.6],['राजस्थान',74,26.9],['उत्तर प्रदेश',80.9,26.8],['बिहार',85.1,25.6],['सिक्किम',88.5,27.3],['अरुणाचल',94.5,28.1],['असम',92.5,26.3],['नागालैंड',94.5,26],['मणिपुर',93.9,24.8],['मिज़ोरम',92.8,23.3],['त्रिपुरा',91.7,23.8],['मेघालय',91,25.5],['पश्चिम बंगाल',88,23],['झारखंड',85.3,23.4],['ओडिशा',84.8,20.5],['छत्तीसगढ़',82,21.3],['मध्य प्रदेश',77.8,23.3],['गुजरात',71.6,22.7],['दादरा-दमन',73,20.3],['महाराष्ट्र',75.5,19.5],['गोवा',74.2,15.4],['तेलंगाना',79,17.8],['आंध्र प्रदेश',79.5,15.5],['कर्नाटक',76,14.5],['तमिलनाडु',78.5,11],['केरल',76.4,10],['पुदुचेरी',79.8,11.9],['लक्षद्वीप',72.6,10.6],['अंडमान-निकोबार',92.7,11.7]];
+const islands = [[X(72.6),Z(10.6)],[X(92.7),Z(11.7)]];
+
+function onLand(x,z){
+  if(islands.some(i=>Math.hypot(x-i[0], z-i[1]) < 17)) return true;
+  let inside = false;
+  for(let i=0, j=poly.length-1; i<poly.length; j=i++){
+    const a = poly[i], b = poly[j];
+    if((a[1]>z) !== (b[1]>z) && x < (b[0]-a[0])*(z-a[1])/(b[1]-a[1])+a[0]) inside = !inside;
+  }
+  return inside;
+}
+
+// ज़मीन और समुद्र
+const grass = canvasTex(256,256,g=>{
+  g.fillStyle = '#5c9e45'; g.fillRect(0,0,256,256);
+  for(let i=0;i<4000;i++){
+    g.fillStyle = ['#4f8c3a','#6bb050','#7aa848','#568f40'][i%4];
+    g.fillRect(Math.random()*256, Math.random()*256, 3, 3);
+  }
+});
+grass.wrapS = grass.wrapT = THREE.RepeatWrapping;
+grass.repeat.set(0.04, 0.04);
+const landMat = new THREE.MeshLambertMaterial({map:grass});
+const shape = new THREE.Shape(poly.map(p=>new THREE.Vector2(p[0], -p[1])));
+const land = new THREE.Mesh(new THREE.ShapeGeometry(shape), landMat);
+land.rotation.x = -Math.PI/2;
+scene.add(land);
+islands.forEach(i=>{
+  const m = new THREE.Mesh(new THREE.CylinderGeometry(17,17,1,24), lam(0x5c9e45));
+  m.position.set(i[0],-0.5,i[1]);
+  scene.add(m);
+});
+const sea = new THREE.Mesh(new THREE.PlaneGeometry(2500,2500), lam(0x1f6fb5));
+sea.rotation.x = -Math.PI/2;
+sea.position.y = -1.2;
+scene.add(sea);
+
+// रेगिस्तान (राजस्थान)
+const desert = new THREE.Mesh(new THREE.CircleGeometry(38,32), lam(0xd9b56b));
+desert.rotation.x = -Math.PI/2;
+desert.position.set(X(72.8), 0.05, Z(26.7));
+scene.add(desert);
+
+// शहर, सड़कें, इमारतें
+const windowTex = canvasTex(128,128,g=>{
+  g.fillStyle = '#ffffff'; g.fillRect(0,0,128,128);
+  g.fillStyle = '#35506e';
+  for(let y=12;y<128;y+=30) for(let x=12;x<128;x+=30) g.fillRect(x,y,16,18);
+});
+const boxGeo = new THREE.BoxGeometry(1,1,1);
+const wallMats = [0xf0c9a0,0xe07a5f,0xf4f1de,0x9db4c0,0xf2cc8f].map(c=>lam(c,{map:windowTex}));
+const roofMat = lam(0x7a3b2e);
+const roadMat = lam(0x55555c);
+const solids = [];
+function addBox(mat,w,h,d,x,y,z){
+  const m = new THREE.Mesh(boxGeo, mat);
+  m.scale.set(w,h,d);
+  m.position.set(x,y,z);
+  scene.add(m);
+}
+function label(text){
+  const t = canvasTex(512,128,g=>{
+    g.font = 'bold 56px sans-serif';
+    g.textAlign = 'center';
+    g.lineWidth = 9;
+    g.strokeText(text,256,80);
+    g.fillStyle = '#fff';
+    g.fillText(text,256,80);
+  });
+  const s = new THREE.Sprite(new THREE.SpriteMaterial({map:t}));
+  s.scale.set(22,5.5,1);
+  return s;
+}
+const centers = places.map(p=>[X(p[1]), Z(p[2])]);
+places.forEach((p,n)=>{
+  const [x,z] = centers[n];
+  addBox(roadMat, 30,0.1,3, x,0.08,z);
+  addBox(roadMat, 3,0.1,30, x,0.1,z);
+  for(let i=-2;i<=2;i++) for(let j=-2;j<=2;j++){
+    if(Math.max(Math.abs(i),Math.abs(j)) < 2 || i===0 || j===0) continue;
+    const bx = x+i*6, bz = z+j*6;
+    if(!onLand(bx,bz)) continue;
+    if(centers.some((c,k)=>k!==n && Math.hypot(bx-c[0], bz-c[1]) < 11)) continue;
+    const h = 4 + Math.random()*7;
+    addBox(wallMats[Math.floor(Math.random()*5)], 3.5,h,3.5, bx,h/2,bz);
+    addBox(roofMat, 3.9,0.5,3.9, bx,h+0.25,bz);
+    solids.push([bx,bz]);
+  }
+  const s = label(p[0]);
+  s.position.set(x,15,z);
+  scene.add(s);
+});
+
+// पेड़
+const dummy = new THREE.Object3D();
+const spots = [];
+while(spots.length < 1200){
+  const x = -280 + Math.random()*600, z = -310 + Math.random()*600;
+  if(onLand(x,z) && !centers.some(c=>Math.hypot(x-c[0], z-c[1]) < 17)) spots.push([x,z]);
+}
+const trunks = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.25,0.35,2,6), lam(0x6b4423), spots.length);
+const leaves = new THREE.InstancedMesh(new THREE.ConeGeometry(1.5,3.5,8), lam(0x2f7d32), spots.length);
+spots.forEach((s,i)=>{
+  dummy.position.set(s[0],1,s[1]); dummy.updateMatrix();
+  trunks.setMatrixAt(i, dummy.matrix);
+  dummy.position.y = 3.5; dummy.updateMatrix();
+  leaves.setMatrixAt(i, dummy.matrix);
+});
+scene.add(trunks, leaves);
+
+// हिमालय
+[[74,35.8],[75.5,35.5],[77,35.3],[78.5,34.5],[78,32.8],[78.6,31.6],[80,30.7],[76,33.2],[81,27.9],[88.4,27.8],[92.5,27.5],[94.5,28.6],[96,28.6]].forEach(p=>{
+  const h = 22 + Math.random()*14;
+  const rock = new THREE.Mesh(new THREE.ConeGeometry(12,h,7), lam(0x7d7468));
+  rock.position.set(X(p[0]), h/2, Z(p[1]));
+  const snow = new THREE.Mesh(new THREE.ConeGeometry(4.3,h*0.36,7), lam(0xffffff));
+  snow.position.set(X(p[0]), h*0.83, Z(p[1]));
+  scene.add(rock, snow);
+});
+
+// बंदा
+function part(group,geo,color,x,y,z){
+  const m = new THREE.Mesh(geo, lam(color));
+  m.position.set(x,y,z);
+  group.add(m);
+  return m;
+}
+const B = (w,h,d) => new THREE.BoxGeometry(w,h,d);
+const man = new THREE.Group();
+const legL = part(man, B(0.3,0.9,0.3), 0x27406b, -0.22,0.45,0);
+const legR = part(man, B(0.3,0.9,0.3), 0x27406b, 0.22,0.45,0);
+part(man, B(0.85,0.95,0.45), 0xd62828, 0,1.38,0);
+part(man, B(0.2,0.85,0.25), 0xe0a878, -0.55,1.4,0);
+part(man, B(0.2,0.85,0.25), 0xe0a878, 0.55,1.4,0);
+part(man, new THREE.SphereGeometry(0.35,16,16), 0xe0a878, 0,2.2,0);
+part(man, B(0.6,0.2,0.6), 0x1a1a1a, 0,2.5,0);
+const handGun = part(man, B(0.18,0.25,1.1), 0x222222, 0.55,1.15,-0.55);
+handGun.visible = false;
+const delhi = [X(77.2), Z(28.6)];
+man.position.set(delhi[0], 0, delhi[1]+4);
+scene.add(man);
+
+// जेट
+const jet = new THREE.Group();
+part(jet, new THREE.CylinderGeometry(0.6,0.5,4.5,16), 0xcfd6de, 0,0,0).rotation.x = Math.PI/2;
+part(jet, new THREE.ConeGeometry(0.6,1.8,16), 0xd62828, 0,0,-3.15).rotation.x = -Math.PI/2;
+part(jet, new THREE.SphereGeometry(0.45,16,12), 0x1b3a5c, 0,0.45,-1);
+part(jet, B(7,0.14,1.4), 0x9aa7b4, 0,-0.1,0.4);
+part(jet, B(2.8,0.12,0.8), 0x9aa7b4, 0,0,2);
+part(jet, B(0.12,1.4,0.9), 0xd62828, 0,0.85,2);
+part(jet, new THREE.CylinderGeometry(0.35,0.45,0.5,12), 0x333333, 0,0,2.45).rotation.x = Math.PI/2;
+jet.position.set(delhi[0]+6, 1, delhi[1]);
+jet.rotation.order = 'YXZ';
+scene.add(jet);
+
+// छिपी हुई बंदूक
+const gunAt = [delhi[0]+38, delhi[1]+32];
+const gun = new THREE.Group();
+part(gun, B(0.3,0.4,2), 0x222222, 0,1,0);
+part(gun, B(0.25,0.8,0.35), 0x5c3a21, 0,0.55,0.5);
+const beam = new THREE.Mesh(new THREE.CylinderGeometry(0.5,0.5,60,8),
+  new THREE.MeshBasicMaterial({color:0xffe600, transparent:true, opacity:0.35}));
+beam.position.y = 30;
+gun.add(beam);
+gun.position.set(gunAt[0],0,gunAt[1]);
+scene.add(gun);
+
+// कंट्रोल
+let flying = false, landing = false, hasGun = false, shooting = false;
+let mx = 0, my = 0, camYaw = 0, camUp = 4.5, jetYaw = 0, speed = 0.3;
+let joyId = null, lookId = null, lx = 0, ly = 0;
+let kills = 0, health = 100, lastShot = 0, step = 0, note = '', noteEnd = 0;
+function say(t){ note = t; noteEnd = performance.now() + 3000; }
+
+const joy = $('joy'), stick = $('stick');
+function move(e){
+  const r = joy.getBoundingClientRect();
+  let x = e.clientX-r.left-65, y = e.clientY-r.top-65;
+  const d = Math.hypot(x,y);
+  if(d>45){ x = x/d*45; y = y/d*45; }
+  stick.style.transform = 'translate('+x+'px,'+y+'px)';
+  mx = x/45; my = y/45;
+}
+function stopJoy(){ joyId = null; mx = my = 0; stick.style.transform = ''; }
+joy.onpointerdown = e=>{ joyId = e.pointerId; joy.setPointerCapture(joyId); move(e); };
+joy.onpointermove = e=>{ if(e.pointerId===joyId) move(e); };
+joy.onpointerup = joy.onpointercancel = stopJoy;
+
+const cv = renderer.domElement;
+cv.onpointerdown = e=>{ lookId = e.pointerId; cv.setPointerCapture(lookId); lx = e.clientX; ly = e.clientY; };
+cv.onpointermove = e=>{
+  if(e.pointerId!==lookId) return;
+  camYaw -= (e.clientX-lx)*0.007;
+  camUp = Math.max(2, Math.min(16, camUp + (e.clientY-ly)*0.04));
+  lx = e.clientX; ly = e.clientY;
+};
+cv.onpointerup = cv.onpointercancel = ()=> lookId = null;
+
+const fire = $('fire');
+fire.onpointerdown = e=>{ fire.setPointerCapture(e.pointerId); shooting = true; };
+fire.onpointerup = fire.onpointercancel = ()=> shooting = false;
+$('fast').onpointerdown = ()=> speed = Math.min(1.5, speed+0.2);
+$('slow').onpointerdown = ()=> speed = Math.max(0.1, speed-0.2);
+
+function buttons(){
+  $('act').textContent = flying ? '🪂 उतरो' : '✈️ चढ़ो';
+  $('fast').style.display = $('slow').style.display = flying ? 'block' : 'none';
+  fire.style.display = (!flying && hasGun) ? 'block' : 'none';
+}
+$('act').onclick = ()=>{
+  if(!flying){
+    if(man.position.distanceTo(jet.position) > 9){ say('जेट के पास जाओ'); return; }
+    flying = true; landing = false; shooting = false;
+    man.visible = false;
+    jetYaw = camYaw; speed = 0.3;
+    jet.position.y = 22;
+    zombies.forEach(z=>scene.remove(z));
+    zombies.length = 0;
+  } else {
+    if(!onLand(jet.position.x, jet.position.z)){ say('नीचे समुद्र है, ज़मीन के ऊपर जाओ'); return; }
+    landing = true;
+  }
+  buttons();
+};
+function getOut(){
+  flying = false; landing = false;
+  jet.position.y = 1;
+  jet.rotation.set(0, jetYaw, 0);
+  let x = jet.position.x + Math.cos(jetYaw)*5, z = jet.position.z - Math.sin(jetYaw)*5;
+  if(!onLand(x,z)){ x = jet.position.x; z = jet.position.z; }
+  man.position.set(x,0,z);
+  man.visible = true;
+  camYaw = jetYaw;
+  buttons();
+}
+$('full').onclick = async ()=>{
+  try{
+    await document.documentElement.requestFullscreen();
+    await screen.orientation.lock('landscape');
+  }catch(e){}
+};
+
+// ज़ॉम्बी काइजू
+const zombies = [], bullets = [];
+function makeZombie(){
+  let x, z, tries = 0;
+  do{
+    const a = Math.random()*6.28, d = 22 + Math.random()*30;
+    x = man.position.x + Math.cos(a)*d;
+    z = man.position.z + Math.sin(a)*d;
+  } while(!onLand(x,z) && ++tries < 20);
+  if(!onLand(x,z)) return;
+  const k = new THREE.Group();
+  part(k, B(0.35,1,0.35), 0x2e3b23, -0.3,0.5,0);
+  part(k, B(0.35,1,0.35), 0x2e3b23, 0.3,0.5,0);
+  part(k, B(1.1,1.2,0.6), 0x4c6b2f, 0,1.6,0);
+  part(k, B(0.25,0.25,1.1), 0x7a9b4a, -0.7,1.9,-0.5);
+  part(k, B(0.25,0.25,1.1), 0x7a9b4a, 0.7,1.9,-0.5);
+  part(k, B(0.8,0.7,0.7), 0x7a9b4a, 0,2.6,0);
+  [-0.2,0.2].forEach(e=>{
+    const eye = new THREE.Mesh(new THREE.SphereGeometry(0.1,8,8),
+      new THREE.MeshBasicMaterial({color:0xff1100}));
+    eye.position.set(e,2.7,-0.36);
+    k.add(eye);
+  });
+  [-0.2,0.2].forEach(h=>part(k, new THREE.ConeGeometry(0.12,0.5,6), 0xeeeecc, h,3.15,0));
+  k.position.set(x,0,z);
+  k.userData.hp = 3;
+  scene.add(k);
+  zombies.push(k);
+}
+
+function shoot(){
+  const p = man.position;
+  let dx = -Math.sin(camYaw), dz = -Math.cos(camYaw);
+  let best = 35;
+  const fx = dx, fz = dz;
+  zombies.forEach(k=>{
+    const vx = k.position.x-p.x, vz = k.position.z-p.z, d = Math.hypot(vx,vz);
+    if(d>0 && d<best && (vx*fx+vz*fz)/d > 0.85){ best = d; dx = vx/d; dz = vz/d; }
+  });
+  man.rotation.y = Math.atan2(-dx,-dz);
+  const b = new THREE.Mesh(new THREE.SphereGeometry(0.18,8,8),
+    new THREE.MeshBasicMaterial({color:0xffdd33}));
+  b.position.set(p.x+dx, 1.4, p.z+dz);
+  b.userData = {dx, dz, life:45};
+  scene.add(b);
+  bullets.push(b);
+}
+
+function blocked(x,z){
+  return solids.some(s=>Math.abs(x-s[0])<2.2 && Math.abs(z-s[1])<2.2);
+}
+function walk(dt){
+  const m = Math.hypot(mx,my);
+  if(m < 0.1){ legL.rotation.x = legR.rotation.x = 0; return; }
+  const fx = -Math.sin(camYaw), fz = -Math.cos(camYaw);
+  const dx = fx*-my - fz*mx, dz = fz*-my + fx*mx;
+  const p = man.position, s = 0.25*dt;
+  const stuck = blocked(p.x,p.z);
+  if(onLand(p.x+dx*s, p.z) && (stuck || !blocked(p.x+dx*s, p.z))) p.x += dx*s;
+  if(onLand(p.x, p.z+dz*s) && (stuck || !blocked(p.x, p.z+dz*s))) p.z += dz*s;
+  man.rotation.y = Math.atan2(-dx,-dz);
+  step += 0.25*dt;
+  legL.rotation.x = Math.sin(step)*0.7;
+  legR.rotation.x = -legL.rotation.x;
+}
+
+function pointer(from, to){
+  const dx = to.x-from.x, dz = to.z-from.z;
+  const yaw = flying ? jetYaw : camYaw;
+  const front = -dx*Math.sin(yaw) - dz*Math.cos(yaw);
+  const right = dx*Math.cos(yaw) - dz*Math.sin(yaw);
+  const i = Math.round(Math.atan2(right,front)/(Math.PI/4));
+  return ['⬆️','↗️','➡️','↘️','⬇️','↙️','⬅️','↖️'][(i+8)%8]+' '+Math.round(Math.hypot(dx,dz));
+}
+
+let last = performance.now();
+const fwd = new THREE.Vector3();
+renderer.setAnimationLoop(now=>{
+  const dt = Math.min(3, (now-last)/16.7);
+  last = now;
+  const me = flying ? jet.position : man.position;
+
+  if(flying){
+    jetYaw -= mx*0.025*dt;
+    const p = jet.position;
+    if(landing){
+      jet.rotation.set(-0.15, jetYaw, 0);
+      p.y -= 0.3*dt;
+      if(p.y <= 1) getOut();
+    } else {
+      jet.rotation.set(-my*0.5, jetYaw, -mx*0.6);
+      fwd.set(0,0,-1).applyEuler(jet.rotation);
+      p.addScaledVector(fwd, speed*dt);
+      p.x = Math.max(-400, Math.min(400, p.x));
+      p.y = Math.max(8, Math.min(120, p.y));
+      p.z = Math.max(-360, Math.min(360, p.z));
+    }
+    camYaw = jetYaw;
+    camera.position.set(p.x+Math.sin(jetYaw)*14, p.y+5, p.z+Math.cos(jetYaw)*14);
+    camera.lookAt(p);
+  } else {
+    walk(dt);
+    const p = man.position;
+    camera.position.set(p.x+Math.sin(camYaw)*9, camUp, p.z+Math.cos(camYaw)*9);
+    camera.lookAt(p.x, 2, p.z);
+
+    if(!hasGun && Math.hypot(p.x-gun.position.x, p.z-gun.position.z) < 3){
+      hasGun = true; handGun.visible = true;
+      scene.remove(gun);
+      say('🔫 बंदूक मिल गई! अब काइजू ढूँढो');
+      buttons();
+    }
+    if(hasGun && zombies.length < 7) makeZombie();
+    if(shooting && now-lastShot > 160){ shoot(); lastShot = now; }
+
+    zombies.forEach(k=>{
+      const dx = p.x-k.position.x, dz = p.z-k.position.z, d = Math.hypot(dx,dz);
+      if(d < 45 && d > 1.3){
+        const nx = k.position.x+dx/d*0.06*dt, nz = k.position.z+dz/d*0.06*dt;
+        if(onLand(nx,nz)){ k.position.x = nx; k.position.z = nz; }
+        k.rotation.y = Math.atan2(-dx,-dz);
+      }
+      if(d <= 1.5) health -= 0.3*dt;
+    });
+    for(let i=zombies.length-1;i>=0;i--){
+      if(zombies[i].position.distanceTo(p) > 90){ scene.remove(zombies[i]); zombies.splice(i,1); }
+    }
+    if(health <= 0){
+      health = 100;
+      p.set(delhi[0], 0, delhi[1]+4);
+      zombies.forEach(k=>scene.remove(k));
+      zombies.length = 0;
+      say('😵 गिर गए! दिल्ली से फिर शुरू');
+    }
+  }
+
+  for(let i=bullets.length-1;i>=0;i--){
+    const b = bullets[i], u = b.userData;
+    b.position.x += u.dx*1.2*dt;
+    b.position.z += u.dz*1.2*dt;
+    u.life -= dt;
+    const j = zombies.findIndex(k=>Math.hypot(b.position.x-k.position.x, b.position.z-k.position.z) < 1.2);
+    if(j >= 0){
+      if(--zombies[j].userData.hp <= 0){
+        scene.remove(zombies[j]);
+        zombies.splice(j,1);
+        kills++;
+      }
+      u.life = 0;
+    }
+    if(u.life <= 0){ scene.remove(b); bullets.splice(i,1); }
+  }
+
+  let near = places[0], best = 1e9;
+  centers.forEach((c,i)=>{
+    const d = Math.hypot(c[0]-me.x, c[1]-me.z);
+    if(d<best){ best = d; near = places[i]; }
+  });
+  let text = '📍 '+near[0]+' के पास';
+  if(flying) text += '\n✈️ ऊँचाई '+Math.round(me.y)+' | स्पीड '+Math.round(speed*1000);
+  else {
+    text += '\n✈️ जेट: '+pointer(me, jet.position);
+    text += hasGun ? '\n🧟 मारे: '+kills+' | ❤️ '+Math.max(0,Math.round(health))+' | 🔫 ∞' : '\n🔫 बंदूक: '+pointer(me, gun.position);
+  }
+  if(now < noteEnd) text += '\n'+note;
+  $('hud').textContent = text;
+  renderer.render(scene, camera);
+});
+
+addEventListener('resize', ()=>{
+  camera.aspect = innerWidth/innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(innerWidth, innerHeight);
+});
+</script>
+</body>
+</html>
